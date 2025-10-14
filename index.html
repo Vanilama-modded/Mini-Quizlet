@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Mini-Quizlet</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- PWA basics -->
+  <link rel="manifest" href="data:application/json;base64,eyJuYW1lIjoiTWluaVF1aXpsZXQiLCJzaG9ydF9uYW1lIjoiUXVpemxldCIsInN0YXJ0X3VybCI6Ii4iLCJkaXNwbGF5Ijoic3RhbmRhbG9uZSIsImJhY2tncm91bmRfY29sb3IiOiIjZmZmIiwidGhlbWVfY29sb3IiOiIjMzc2NmY0In0=">
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    /* CSS Variables for theming */
+    :root {
+      --accent: #3766f4;
+      --bg: #f4f6fa;
+      --card-bg: #ffffff;
+      --text: #000000;
+      --border: #bbb;
+      --card-border: #ddd;
+      --card-bg-alt: #fafafa;
+      --shadow: rgba(0,0,0,.1);
+      --transition: all 0.3s ease;
+    }
+
+    /* Dark mode variables */
+    [data-theme="dark"] {
+      --bg: #1a1a1a;
+      --card-bg: #2a2a2a;
+      --text: #ffffff;
+      --border: #444;
+      --card-border: #333;
+      --card-bg-alt: #333333;
+      --shadow: rgba(0,0,0,.3);
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: system-ui, Arial;
+      transition: var(--transition);
+    }
+
+    body {
+      margin: 0;
+      display: flex;
+      background: var(--bg);
+      min-height: 100vh;
+      color: var(--text);
+    }
+
+    #app {
+      width: 100%;
+      max-width: 600px;
+      margin: auto;
+      background: var(--card-bg);
+      box-shadow: 0 0 20px var(--shadow);
+      border-radius: 8px;
+      padding: 1.2rem;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.5rem;
+      color: var(--accent);
+    }
+
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      padding: .5rem .8rem;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: var(--transition);
+    }
+
+    button:hover:not(:disabled) {
+      opacity: 0.8;
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+
+    .row {
+      display: flex;
+      gap: .5rem;
+      margin: .5rem 0;
+    }
+
+    input, select {
+      flex: 1;
+      padding: .5rem;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--card-bg);
+      color: var(--text);
+      transition: var(--transition);
+    }
+
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(55, 102, 244, 0.2);
+    }
+
+    .card {
+      background: var(--card-bg-alt);
+      border: 1px solid var(--card-border);
+      border-radius: 6px;
+      padding: 1rem;
+      text-align: center;
+      position: relative;
+      min-height: 120px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: var(--transition);
+    }
+
+    .card:hover {
+      box-shadow: 0 4px 12px var(--shadow);
+      transform: translateY(-2px);
+    }
+
+    .card .back {
+      display: none;
+    }
+
+    .card.flipped .front {
+      display: none;
+    }
+
+    .card.flipped .back {
+      display: block;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .match-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: .5rem;
+      margin: .5rem 0;
+    }
+
+    .match-item {
+      background: var(--accent);
+      color: #fff;
+      padding: .6rem;
+      border-radius: 4px;
+      text-align: center;
+      cursor: pointer;
+      transition: var(--transition);
+    }
+
+    .match-item:hover {
+      transform: scale(1.05);
+    }
+
+    .match-item.selected {
+      background: #ff9800;
+    }
+
+    .match-item.matched {
+      background: #4caf50;
+      pointer-events: none;
+    }
+
+    .timer {
+      font-size: 1.2rem;
+      font-weight: bold;
+      margin: .5rem 0;
+    }
+
+    .scorebar {
+      height: 6px;
+      background: #eee;
+      border-radius: 3px;
+      overflow: hidden;
+      margin: .3rem 0;
+    }
+
+    .scorebar div {
+      height: 100%;
+      background: var(--accent);
+      width: 0;
+      transition: width .3s;
+    }
+
+    /* Settings Button */
+    .settings-btn {
+      background: transparent;
+      color: var(--text);
+      font-size: 1.2rem;
+      padding: 0.5rem;
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: var(--transition);
+    }
+
+    .settings-btn:hover {
+      background: var(--card-bg-alt);
+      transform: rotate(30deg);
+    }
+
+    /* Settings Modal */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      visibility: hidden;
+      transition: var(--transition);
+      z-index: 1000;
+    }
+
+    .modal-overlay.active {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .modal {
+      background: var(--card-bg);
+      border-radius: 8px;
+      padding: 2rem;
+      width: 90%;
+      max-width: 400px;
+      transform: scale(0.8);
+      transition: var(--transition);
+      box-shadow: 0 10px 30px var(--shadow);
+    }
+
+    .modal-overlay.active .modal {
+      transform: scale(1);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+    }
+
+    .modal-header h2 {
+      margin: 0;
+      color: var(--accent);
+    }
+
+    .close-btn {
+      background: none;
+      color: var(--text);
+      font-size: 1.5rem;
+      padding: 0.25rem;
+      width: 32px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .close-btn:hover {
+      background: var(--card-bg-alt);
+      transform: none;
+    }
+
+    .setting-item {
+      margin-bottom: 1.5rem;
+    }
+
+    .setting-item label {
+      display: block;
+      margin-bottom: 0.5rem;
+      font-weight: 500;
+    }
+
+    /* Toggle Switch */
+    .toggle-switch {
+      position: relative;
+      display: inline-block;
+      width: 60px;
+      height: 30px;
+    }
+
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: #ccc;
+      transition: .4s;
+      border-radius: 30px;
+    }
+
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 22px;
+      width: 22px;
+      left: 4px;
+      bottom: 4px;
+      background-color: white;
+      transition: .4s;
+      border-radius: 50%;
+    }
+
+    input:checked + .slider {
+      background-color: var(--accent);
+    }
+
+    input:checked + .slider:before {
+      transform: translateX(30px);
+    }
+
+    /* Language Select */
+    .language-select {
+      width: 100%;
+      padding: 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--card-bg);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    /* Header adjustments */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+      gap: 1rem;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div class="header-left">
+        <h1>Mini-Quizlet</h1>
+        <button class="settings-btn" id="settingsBtn" title="Settings">
+          <i class="fas fa-cog"></i>
+        </button>
+      </div>
+      <button id="addBtn">+ Deck</button>
+    </header>
+
+    <!-- Settings Modal -->
+    <div class="modal-overlay" id="settingsModal">
+      <div class="modal">
+        <div class="modal-header">
+          <h2 id="settingsTitle">Settings</h2>
+          <button class="close-btn" id="closeSettings">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+        
+        <div class="setting-item">
+          <label id="themeLabel">Dark Mode</label>
+          <label class="toggle-switch">
+            <input type="checkbox" id="darkModeToggle">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-item">
+          <label id="languageLabel">Language</label>
+          <select class="language-select" id="languageSelect">
+            <option value="en">English</option>
+            <option value="de">Deutsch</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- DECK LIST -->
+    <section id="home">
+      <h2 id="decksTitle">My Decks</h2>
+      <ul id="deckList"></ul>
+    </section>
+
+    <!-- CARD EDITOR -->
+    <section id="editor" class="hidden">
+      <h2 id="deckTitle">New Deck</h2>
+      <div id="cardRows"></div>
+      <div class="row">
+        <button id="addCardBtn">+ Add Card</button>
+        <button id="saveDeckBtn">Save Deck</button>
+        <button id="backBtn">← Home</button>
+      </div>
+    </section>
+
+    <!-- STUDY MODES -->
+    <section id="study" class="hidden">
+      <div class="row">
+        <button class="modeBtn" data-mode="flashcards">Flashcards</button>
+        <button class="modeBtn" data-mode="test">Test</button>
+        <button class="modeBtn" data-mode="match">Match</button>
+        <button id="homeFromStudy">Home</button>
+      </div>
+      <!-- Flashcards -->
+      <div id="flashMode" class="hidden">
+        <div class="card" id="flashCard"><div class="front"></div><div class="back"></div></div>
+        <div class="row"><button id="prevBtn">Prev</button><span id="cardNum"></span><button id="nextBtn">Next</button></div>
+      </div>
+      <!-- Test -->
+      <div id="testMode" class="hidden">
+        <div id="testArea"></div>
+        <button id="gradeBtn">Grade My Answers</button>
+        <div id="testResult"></div>
+      </div>
+      <!-- Match -->
+      <div id="matchMode" class="hidden">
+        <div class="timer">Time: <span id="matchClock">0</span> s</div>
+        <div class="match-grid" id="matchGrid"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    /* ===== SETTINGS ===== */
+    const translations = {
+      en: {
+        settingsTitle: 'Settings',
+        themeLabel: 'Dark Mode',
+        languageLabel: 'Language',
+        decksTitle: 'My Decks',
+        addCard: '+ Add Card',
+        saveDeck: 'Save Deck',
+        backHome: '← Home',
+        flashcards: 'Flashcards',
+        test: 'Test',
+        match: 'Match',
+        home: 'Home',
+        prev: 'Prev',
+        next: 'Next',
+        grade: 'Grade My Answers',
+        time: 'Time: ',
+        seconds: ' s',
+        deleteConfirm: 'Delete?',
+        greatJob: 'Great! Time: ',
+        score: 'Score: ',
+        newDeck: 'New Deck',
+        term: 'Term',
+        definition: 'Definition',
+        q: 'Q',
+        typeDefinition: 'Type the definition'
+      },
+      de: {
+        settingsTitle: 'Einstellungen',
+        themeLabel: 'Dunkler Modus',
+        languageLabel: 'Sprache',
+        decksTitle: 'Meine Decks',
+        addCard: '+ Karte Hinzufügen',
+        saveDeck: 'Deck Speichern',
+        backHome: '← Startseite',
+        flashcards: 'Karteikarten',
+        test: 'Test',
+        match: 'Zuordnen',
+        home: 'Startseite',
+        prev: 'Zurück',
+        next: 'Weiter',
+        grade: 'Antworten Bewerten',
+        time: 'Zeit: ',
+        seconds: ' s',
+        deleteConfirm: 'Löschen?',
+        greatJob: 'Großartig! Zeit: ',
+        score: 'Punktzahl: ',
+        newDeck: 'Neues Deck',
+        term: 'Begriff',
+        definition: 'Definition',
+        q: 'F',
+        typeDefinition: 'Definition eingeben'
+      }
+    };
+
+    let currentLang = localStorage.getItem('language') || 'en';
+    let currentTheme = localStorage.getItem('theme') || 'light';
+
+    // Apply saved theme
+    document.documentElement.setAttribute('data-theme', currentTheme);
+    document.getElementById('darkModeToggle').checked = currentTheme === 'dark';
+
+    // Apply saved language
+    document.getElementById('languageSelect').value = currentLang;
+    updateLanguage(currentLang);
+
+    // Settings modal
+    const settingsBtn = document.getElementById('settingsBtn');
+    const settingsModal = document.getElementById('settingsModal');
+    const closeSettings = document.getElementById('closeSettings');
+
+    settingsBtn.addEventListener('click', () => {
+      settingsModal.classList.add('active');
+    });
+
+    closeSettings.addEventListener('click', () => {
+      settingsModal.classList.remove('active');
+    });
+
+    settingsModal.addEventListener('click', (e) => {
+      if (e.target === settingsModal) {
+        settingsModal.classList.remove('active');
+      }
+    });
+
+    // Dark mode toggle
+    document.getElementById('darkModeToggle').addEventListener('change', (e) => {
+      const theme = e.target.checked ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('theme', theme);
+    });
+
+    // Language change
+    document.getElementById('languageSelect').addEventListener('change', (e) => {
+      const lang = e.target.value;
+      localStorage.setItem('language', lang);
+      updateLanguage(lang);
+    });
+
+    function updateLanguage(lang) {
+      const t = translations[lang];
+      document.getElementById('settingsTitle').textContent = t.settingsTitle;
+      document.getElementById('themeLabel').textContent = t.themeLabel;
+      document.getElementById('languageLabel').textContent = t.languageLabel;
+      document.getElementById('decksTitle').textContent = t.decksTitle;
+      document.getElementById('addCardBtn').textContent = t.addCard;
+      document.getElementById('saveDeckBtn').textContent = t.saveDeck;
+      document.getElementById('backBtn').textContent = t.backHome;
+      
+      document.querySelectorAll('.modeBtn[data-mode="flashcards"]').forEach(btn => btn.textContent = t.flashcards);
+      document.querySelectorAll('.modeBtn[data-mode="test"]').forEach(btn => btn.textContent = t.test);
+      document.querySelectorAll('.modeBtn[data-mode="match"]').forEach(btn => btn.textContent = t.match);
+      document.getElementById('homeFromStudy').textContent = t.home;
+      document.getElementById('prevBtn').textContent = t.prev;
+      document.getElementById('nextBtn').textContent = t.next;
+      document.getElementById('gradeBtn').textContent = t.grade;
+      
+      // Update placeholders
+      document.querySelectorAll('input[placeholder="Term"]').forEach(input => input.placeholder = t.term);
+      document.querySelectorAll('input[placeholder="Definition"]').forEach(input => input.placeholder = t.definition);
+      document.querySelectorAll('input[placeholder="Type the definition"]').forEach(input => input.placeholder = t.typeDefinition);
+    }
+
+    /* ===== DATA LAYER ===== */
+    const DB_KEY='decks';
+    let decks=JSON.parse(localStorage.getItem(DB_KEY)||'[]');
+    let currentDeck=null, currentCards=[], currentIndex=0, matchStart=0, matchPairs=[], matchSel=null;
+
+    /* ===== UTILS ===== */
+    const $=q=>document.querySelector(q);
+    const show=(sel,on=true)=>$(sel).classList.toggle('hidden',!on);
+    const shuffle=a=>a.map(v=>({v,s:Math.random()})).sort((a,b)=>a.s-b.s).map(x=>x.v);
+
+    /* ===== DECK LIST ===== */
+    function renderDeckList(){
+      const t = translations[currentLang];
+      $('#deckList').innerHTML=decks.map((d,i)=>`<li><strong>${d.name}</strong> (${d.cards.length} ${t.term}${d.cards.length !== 1 ? 's' : ''})
+      <button onclick="openDeck(${i})">${t.flashcards}</button>
+      <button onclick="editDeck(${i})">Edit</button>
+      <button onclick="deleteDeck(${i})">Delete</button></li>`).join('');
+    }
+    function openDeck(i){currentDeck=i; currentCards=[...decks[i].cards]; show('#home',false); show('#study'); loadFlash();}
+    function editDeck(i){currentDeck=i; show('#home',false); show('#editor'); $('#deckTitle').textContent=decks[i].name; renderEditor();}
+    function deleteDeck(i){if(confirm(translations[currentLang].deleteConfirm)){decks.splice(i,1); saveDecks(); renderDeckList();}}
+    function saveDecks(){localStorage.setItem(DB_KEY,JSON.stringify(decks));}
+
+    /* ===== EDITOR ===== */
+    function renderEditor(){
+      const t = translations[currentLang];
+      const rows=decks[currentDeck].cards.map((c,n)=>`<div class="row">
+        <input placeholder="${t.term}" data-idx="${n}" class="term" value="${c.term}">
+        <input placeholder="${t.definition}" data-idx="${n}" class="def" value="${c.def}">
+        <button onclick="removeCard(${n})">✖</button>
+      </div>`).join('');
+      $('#cardRows').innerHTML=rows;
+    }
+    $('#addBtn').onclick=()=>{decks.push({name:translations[currentLang].newDeck,cards:[]}); saveDecks(); editDeck(decks.length-1);};
+    $('#addCardBtn').onclick=()=>{decks[currentDeck].cards.push({term:'',def:''}); saveDecks(); renderEditor();};
+    $('#saveDeckBtn').onclick=()=>{
+      document.querySelectorAll('#cardRows .term').forEach((t,i)=>decks[currentDeck].cards[i].term=t.value);
+      document.querySelectorAll('#cardRows .def').forEach((d,i)=>decks[currentDeck].cards[i].def=d.value);
+      saveDecks(); renderDeckList(); show('#editor',false); show('#home');
+    };
+    $('#backBtn').onclick=()=>{show('#editor',false); show('#home');};
+    window.removeCard=n=>{decks[currentDeck].cards.splice(n,1); saveDecks(); renderEditor();};
+
+    /* ===== STUDY: FLASHCARDS ===== */
+    function loadFlash(){
+      showMode('flashcards');
+      currentIndex=0; renderCard();
+    }
+    function renderCard(){
+      const c=currentCards[currentIndex];
+      $('#flashCard .front').textContent=c.term;
+      $('#flashCard .back').textContent=c.def;
+      $('#flashCard').classList.remove('flipped');
+      $('#cardNum').textContent=`${currentIndex+1}/${currentCards.length}`;
+    }
+    $('#flashCard').onclick=()=>$('#flashCard').classList.toggle('flipped');
+    $('#prevBtn').onclick=()=>{if(currentIndex>0){currentIndex--; renderCard();}};
+    $('#nextBtn').onclick=()=>{if(currentIndex<currentCards.length-1){currentIndex++; renderCard();}};
+
+    /* ===== STUDY: TEST ===== */
+    $('#gradeBtn').onclick=()=>{
+      const inputs=document.querySelectorAll('#testArea input');
+      let correct=0;
+      inputs.forEach((inp,i)=>{
+        const card=inp.dataset;
+        const ok=inp.value.trim().toLowerCase()===card.answer.toLowerCase();
+        if(ok)correct++;
+        inp.style.border=ok?'2px solid #4caf50':'2px solid #f44336';
+      });
+      const t = translations[currentLang];
+      $('#testResult').innerHTML=`${t.score}${correct}/${inputs.length}`;
+    };
+    function loadTest(){
+      showMode('test');
+      const shuffled=shuffle(currentCards).slice(0,Math.min(10,currentCards.length));
+      const t = translations[currentLang];
+      $('#testArea').innerHTML=shuffled.map((c,i)=>`
+        <p><strong>${t.q}${i+1}.</strong> ${c.term}</p>
+        <input data-answer="${c.def}" placeholder="${t.typeDefinition}">`).join('');
+      $('#testResult').textContent='';
+    }
+
+    /* ===== STUDY: MATCH ===== */
+    function loadMatch(){
+      showMode('match');
+      matchStart=Date.now();
+      const chosen=shuffle(currentCards).slice(0,6);
+      matchPairs=[];
+      chosen.forEach(c=>{matchPairs.push({txt:c.term,pair:matchPairs.length}); matchPairs.push({txt:c.def,pair:matchPairs.length-1});});
+      shuffle(matchPairs);
+      $('#matchGrid').innerHTML=matchPairs.map((p,i)=>`<div class="match-item" data-i="${i}" data-p="${p.pair}">${p.txt}</div>`).join('');
+      $('#matchClock').textContent='0';
+      matchSel=null;
+      const t=translations[currentLang];
+      const tmr=setInterval(()=>{
+        if($('#matchMode').classList.contains('hidden')){clearInterval(tmr);return;}
+        $('#matchClock').textContent=Math.floor((Date.now()-matchStart)/1000);
+      },200);
+    }
+    $('#matchGrid').onclick=e=>{
+      const item=e.target;if(!item.classList.contains('match-item')||item.classList.contains('matched'))return;
+      if(!matchSel){matchSel=item;item.classList.add('selected');return;}
+      if(matchSel===item){item.classList.remove('selected');matchSel=null;return;}
+      if(matchSel.dataset.p===item.dataset.p){
+        matchSel.classList.add('matched');item.classList.add('matched');
+        matchSel=null;
+        if([...$('#matchGrid').children].every(x=>x.classList.contains('matched'))){
+          const t = translations[currentLang];
+          alert(t.greatJob+$('#matchClock').textContent+t.seconds);
+        }
+      }else{
+        item.style.background='#f44336';
+        setTimeout(()=>{item.style.background='';},400);
+        matchSel.classList.remove('selected');matchSel=null;
+      }
+    };
+
+    /* ===== MODE SWITCHER ===== */
+    function showMode(mode){
+      ['flashMode','testMode','matchMode'].forEach(m=>show('#'+m,false));
+      if(mode==='flashcards')show('#flashMode');
+      if(mode==='test')show('#testMode');
+      if(mode==='match')show('#matchMode');
+    }
+    document.querySelectorAll('.modeBtn').forEach(b=>b.onclick=e=>{
+      const m=e.target.dataset.mode;
+      if(m==='flashcards')loadFlash();
+      if(m==='test')loadTest();
+      if(m==='match')loadMatch();
+    });
+    $('#homeFromStudy').onclick=()=>{show('#study',false); show('#home');};
+
+    /* ===== INIT ===== */
+    renderDeckList();
+  </script>
+</body>
+</html>
