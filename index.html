@@ -417,11 +417,15 @@
 
     <!-- CARD EDITOR -->
     <section id="editor" class="hidden">
-      <h2 id="deckTitle">New Deck</h2>
+      <h2>
+        <input id="deckNameInput" style="font-size:1.2rem; font-weight:bold; border:none; background:transparent; width:80%;" />
+      </h2>
       <div id="cardRows"></div>
       <div class="row">
         <button id="addCardBtn">+ Add Card</button>
         <button id="saveDeckBtn">Save Deck</button>
+        <button id="exportDeckBtn">Export</button>
+        <button id="importDeckBtn">Import</button>
         <button id="backBtn">← Home</button>
       </div>
     </section>
@@ -480,7 +484,11 @@
         term: 'Term',
         definition: 'Definition',
         q: 'Q',
-        typeDefinition: 'Type the definition'
+        typeDefinition: 'Type the definition',
+        exportDeck: 'Export',
+        importDeck: 'Import',
+        invalidDeck: 'Invalid deck file format',
+        importError: 'Error importing deck'
       },
       de: {
         settingsTitle: 'Einstellungen',
@@ -506,7 +514,11 @@
         term: 'Begriff',
         definition: 'Definition',
         q: 'F',
-        typeDefinition: 'Definition eingeben'
+        typeDefinition: 'Definition eingeben',
+        exportDeck: 'Exportieren',
+        importDeck: 'Importieren',
+        invalidDeck: 'Ungültiges Deck-Format',
+        importError: 'Fehler beim Importieren'
       }
     };
 
@@ -571,6 +583,8 @@
       document.getElementById('prevBtn').textContent = t.prev;
       document.getElementById('nextBtn').textContent = t.next;
       document.getElementById('gradeBtn').textContent = t.grade;
+      document.getElementById('exportDeckBtn').textContent = t.exportDeck;
+      document.getElementById('importDeckBtn').textContent = t.importDeck;
       
       // Update placeholders
       document.querySelectorAll('input[placeholder="Term"]').forEach(input => input.placeholder = t.term);
@@ -597,29 +611,52 @@
       <button onclick="deleteDeck(${i})">Delete</button></li>`).join('');
     }
     function openDeck(i){currentDeck=i; currentCards=[...decks[i].cards]; show('#home',false); show('#study'); loadFlash();}
-    function editDeck(i){currentDeck=i; show('#home',false); show('#editor'); $('#deckTitle').textContent=decks[i].name; renderEditor();}
+    function editDeck(i){currentDeck=i; show('#home',false); show('#editor'); renderEditor();}
     function deleteDeck(i){if(confirm(translations[currentLang].deleteConfirm)){decks.splice(i,1); saveDecks(); renderDeckList();}}
     function saveDecks(){localStorage.setItem(DB_KEY,JSON.stringify(decks));}
 
     /* ===== EDITOR ===== */
-    function renderEditor(){
-      const t = translations[currentLang];
-      const rows=decks[currentDeck].cards.map((c,n)=>`<div class="row">
-        <input placeholder="${t.term}" data-idx="${n}" class="term" value="${c.term}">
-        <input placeholder="${t.definition}" data-idx="${n}" class="def" value="${c.def}">
-        <button onclick="removeCard(${n})">✖</button>
-      </div>`).join('');
-      $('#cardRows').innerHTML=rows;
+    function saveCurrentInputs() {
+      const terms = document.querySelectorAll('#cardRows .term');
+      const defs = document.querySelectorAll('#cardRows .def');
+      terms.forEach((term, i) => {
+        if (decks[currentDeck].cards[i]) {
+          decks[currentDeck].cards[i].term = term.value;
+          decks[currentDeck].cards[i].def = defs[i].value;
+        }
+      });
     }
+
+    function renderEditor() {
+      const t = translations[currentLang];
+      // Set deck name input value
+      $('#deckNameInput').value = decks[currentDeck].name || '';
+      $('#deckNameInput').oninput = function() {
+        decks[currentDeck].name = this.value;
+        saveDecks();
+      };
+
+      const rows = decks[currentDeck].cards.map((c, n) => `
+        <div class="row">
+          <input placeholder="${t.term}" class="term" value="${c.term || ''}" oninput="saveCurrentInputs()">
+          <input placeholder="${t.definition}" class="def" value="${c.def || ''}" oninput="saveCurrentInputs()">
+          <button onclick="removeCard(${n})">✖</button>
+        </div>
+      `).join('');
+      $('#cardRows').innerHTML = rows;
+    }
+
     $('#addBtn').onclick=()=>{decks.push({name:translations[currentLang].newDeck,cards:[]}); saveDecks(); editDeck(decks.length-1);};
-    $('#addCardBtn').onclick=()=>{decks[currentDeck].cards.push({term:'',def:''}); saveDecks(); renderEditor();};
+    $('#addCardBtn').onclick=()=>{saveCurrentInputs(); decks[currentDeck].cards.push({term: '', def: ''}); saveDecks(); renderEditor();};
     $('#saveDeckBtn').onclick=()=>{
-      document.querySelectorAll('#cardRows .term').forEach((t,i)=>decks[currentDeck].cards[i].term=t.value);
-      document.querySelectorAll('#cardRows .def').forEach((d,i)=>decks[currentDeck].cards[i].def=d.value);
-      saveDecks(); renderDeckList(); show('#editor',false); show('#home');
+      saveCurrentInputs();
+      saveDecks();
+      renderDeckList();
+      show('#editor', false);
+      show('#home');
     };
     $('#backBtn').onclick=()=>{show('#editor',false); show('#home');};
-    window.removeCard=n=>{decks[currentDeck].cards.splice(n,1); saveDecks(); renderEditor();};
+    window.removeCard=n=>{saveCurrentInputs(); decks[currentDeck].cards.splice(n, 1); saveDecks(); renderEditor();};
 
     /* ===== STUDY: FLASHCARDS ===== */
     function loadFlash(){
@@ -693,6 +730,53 @@
         setTimeout(()=>{item.style.background='';},400);
         matchSel.classList.remove('selected');matchSel=null;
       }
+    };
+
+    /* ===== IMPORT/EXPORT ===== */
+    $('#exportDeckBtn').onclick = () => {
+      // Save current state before exporting
+      saveCurrentInputs();
+      
+      const deck = decks[currentDeck];
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(deck));
+      const downloadEl = document.createElement('a');
+      downloadEl.setAttribute("href", dataStr);
+      downloadEl.setAttribute("download", `${deck.name || 'deck'}.json`);
+      document.body.appendChild(downloadEl);
+      downloadEl.click();
+      downloadEl.remove();
+    };
+
+    $('#importDeckBtn').onclick = () => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.json';
+      
+      input.onchange = e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        
+        const reader = new FileReader();
+        reader.onload = e => {
+          try {
+            const deck = JSON.parse(e.target.result);
+            if (deck && deck.name && Array.isArray(deck.cards)) {
+              decks.push(deck);
+              saveDecks();
+              renderDeckList();
+              editDeck(decks.length - 1);
+            } else {
+              alert(translations[currentLang].invalidDeck);
+            }
+          } catch (err) {
+            alert(translations[currentLang].importError);
+            console.error(err);
+          }
+        };
+        reader.readAsText(file);
+      };
+      
+      input.click();
     };
 
     /* ===== MODE SWITCHER ===== */
